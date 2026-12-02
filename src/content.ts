@@ -293,17 +293,15 @@ const annotationPopup = new AnnotationPopup({
 });
 
 /**
- * The sidebar panel — shows annotation form and annotation list.
+ * The sidebar panel — shows annotations and chat.
  */
 const sidebar = new Sidebar({
-  onSave: (annotation) => handleSaveAnnotation(annotation),
   onDelete: (annotationId) => handleDeleteAnnotation(annotationId),
   onFocusAnnotation: (annotationId) => handleFocusAnnotation(annotationId),
   onComment: (annotationId, text) => handleComment(annotationId, text),
   onRefresh: () => loadAnnotations(),
   onTabChange: (tab) => handleTabChange(tab),
   onLoadMore: () => loadMoreAnnotations(),
-  onDiscard: () => discardPendingAnnotation(),
   onReact: (annotationId, emoji) => handleReact(annotationId, emoji),
   getCurrentUrl: () => currentAnnotationUrl(),
   getPageTitle: () => document.title,
@@ -464,27 +462,37 @@ function removeListeners(): void {
 /**
  * Handle messages from the background script.
  */
+function setEnabled(enabled: boolean): void {
+  if (enabled && isBlockedUrl(window.location.href)) {
+    chrome.runtime.sendMessage({ type: 'SET_PAGE_BLOCKED', blocked: true });
+    return;
+  }
+  if (isEnabled === enabled) return;
+  isEnabled = enabled;
+  if (enabled) {
+    sidebar.showPeek();
+    loadAnnotations();
+    setupListeners();
+    startHighlightSync();
+  } else {
+    annotationPopup.hide();
+    discardPendingAnnotation();
+    sidebar.hideCompletely();
+    clearStateAndHighlights();
+    removeListeners();
+    stopHighlightSync();
+    chrome.runtime.sendMessage({ type: 'UPDATE_BADGE', data: { count: 0 } });
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.enabledDomains) return;
+  setEnabled(!!changes.enabledDomains.newValue?.[window.location.hostname]);
+});
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'SET_ENABLED') {
-    // Ignore enable requests on blocked URLs — the sidebar must stay hidden
-    if (message.enabled && isBlockedUrl(window.location.href)) {
-      chrome.runtime.sendMessage({ type: 'SET_PAGE_BLOCKED', blocked: true });
-      sendResponse({ ok: true });
-      return true;
-    }
-    isEnabled = message.enabled;
-    if (isEnabled) {
-      sidebar.showPeek();
-      loadAnnotations();
-      setupListeners();
-      startHighlightSync();
-    } else {
-      sidebar.hideCompletely();
-      clearStateAndHighlights();
-      removeListeners();
-      stopHighlightSync();
-      chrome.runtime.sendMessage({ type: 'UPDATE_BADGE', data: { count: 0 } });
-    }
+    setEnabled(!!message.enabled);
     sendResponse({ ok: true });
   } else if (message.type === 'TOGGLE_SIDEBAR') {
     // This is for the manual toggle or icon click if we didn't use SET_ENABLED
@@ -521,8 +529,9 @@ async function handleAreaSelected(area: Area): Promise<void> {
     // 2. Crop the image using a canvas
     const croppedDataUrl = await cropImage(response.dataUrl, area);
     
-    // 3. Open sidebar with the image preview and form
-    sidebar.openWithImage(croppedDataUrl);
+    const auth = await chrome.storage.local.get('scholicToken');
+    sidebar.showPeek();
+    annotationPopup.showImage(new DOMRect(area.x, area.y, area.width, area.height), croppedDataUrl, !!auth.scholicToken);
   } catch (err) {
     console.error('[Scholic] Screenshot failed:', err);
     sidebar.open(); // Re-open on error
@@ -597,7 +606,7 @@ function handleKeyDown(e: KeyboardEvent): void {
     hideHighlightMenu();
     // If a pending optimistic highlight is on the page, the user is mid-annotate.
     // Esc should clear it just like clicking Cancel. (When Esc fires inside the
-    // sidebar form's textarea, the form's own handler intercepts it first.)
+    // in-page composer, its own handler intercepts it first.)
     if (pendingHighlightElements.length > 0) {
       discardPendingAnnotation();
     }
@@ -613,7 +622,8 @@ function handleMouseUp(e: MouseEvent): void {
   const target = e.target as HTMLElement;
   if (
     target.closest('scholic-popover-host') ||
-    target.closest('scholic-sidebar-host')
+    target.closest('scholic-sidebar-host') ||
+    target.closest('scholic-annotation-popup-host')
   ) {
     return;
   }
@@ -642,6 +652,7 @@ function handleMouseDown(e: MouseEvent): void {
   if (
     !target.closest('scholic-popover-host') &&
     !target.closest('scholic-sidebar-host') &&
+    !target.closest('scholic-annotation-popup-host') &&
     !target.closest('scholic-quick-highlight-menu')
   ) {
     popover.hide();

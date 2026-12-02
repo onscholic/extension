@@ -67,7 +67,6 @@ class ScholicPdfViewer {
 
   constructor() {
     this.sidebar = new Sidebar({
-      onSave: (a) => this.handleSave(a),
       onDelete: (id) => this.handleDelete(id),
       onFocusAnnotation: (id) => this.handleFocus(id),
       onComment: (id, text) => this.handleComment(id, text),
@@ -76,7 +75,6 @@ class ScholicPdfViewer {
         this.currentTab = tab;
         this.filterHighlights();
       },
-      onDiscard: () => this.discardPendingAnnotation(),
       onReact: (id, emoji) => this.handleReact(id, emoji),
       getCurrentUrl: () => canonicalAnnotationUrl(this.pdfUrl),
       getPageTitle: () => document.title,
@@ -760,10 +758,11 @@ class ScholicPdfViewer {
       if (!response?.dataUrl) throw new Error('Failed to capture tab');
 
       // 2. Crop the image using a canvas
-      const croppedDataUrl = await this.cropImage(response.dataUrl, area);
+    const croppedDataUrl = await this.cropImage(response.dataUrl, area);
       
-      // 3. Open sidebar with the image preview and form
-      this.sidebar.openWithImage(croppedDataUrl);
+    const auth = await chrome.storage.local.get('scholicToken');
+    this.sidebar.showPeek();
+    this.annotationPopup.showImage(new DOMRect(area.x, area.y, area.width, area.height), croppedDataUrl, !!auth.scholicToken, canonicalAnnotationUrl(this.pdfUrl));
     } catch (err) {
       console.error('[Scholic] Screenshot failed:', err);
       this.sidebar.open();
