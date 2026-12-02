@@ -1,9 +1,8 @@
 /**
- * sidebar.ts — Right-side panel for viewing and creating annotations.
+ * sidebar.ts — Right-side panel for viewing annotations and chat.
  *
  * The sidebar is injected into every page as a Shadow DOM element (style isolation).
  * It provides:
- *   - An annotation creation form (quoted text + note input + public/private toggle)
  *   - A list of all annotations on the current page
  *   - Click-to-focus: clicking a sidebar item scrolls to its highlight
  *
@@ -79,8 +78,6 @@ export const HIGHLIGHT_COLORS = [
 
 /** Callbacks the sidebar uses to communicate with the content script */
 export interface SidebarCallbacks {
-  /** Save a new annotation to the backend */
-  onSave: (annotation: AnnotationData) => void;
   /** Delete an annotation */
   onDelete: (annotationId: string) => void;
   /** Focus a highlight in the page (scroll to it) */
@@ -94,7 +91,6 @@ export interface SidebarCallbacks {
   /** Load next page of annotations */
   onLoadMore?: () => void;
   /** Annotation form was dismissed without saving — clear pending highlight on the page */
-  onDiscard?: () => void;
   /** User clicked a reaction emoji. Content script handles API call + state. */
   onReact?: (annotationId: string | number, emoji: string) => Promise<void>;
   /** Canonical page URL for features that operate on the whole page. */
@@ -151,8 +147,6 @@ export class Sidebar {
   /** The sidebar container */
   private panel: HTMLElement;
   /** Current annotation form state */
-  private pendingQuoteText: string = '';
-  private pendingSelectors: Selector[] = [];
   /** Callbacks */
   private callbacks: SidebarCallbacks;
   /** Whether the sidebar is currently visible */
@@ -226,8 +220,6 @@ export class Sidebar {
       <div class="sidebar-main-content" style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
         <div class="sidebar-header-container" style="flex-shrink: 0;"></div>
         <div class="sidebar-tabs-container" style="flex-shrink: 0;"></div>
-        <div class="sidebar-form-container" style="flex-shrink: 0;"></div>
-        <div class="sidebar-image-preview-container" style="flex-shrink: 0; display: none; padding: 0 20px 16px;"></div>
         <div class="sidebar-list-container"></div>
       </div>
     `;
@@ -593,10 +585,6 @@ export class Sidebar {
     } finally {
       this.collectionsLoading = false;
     }
-  }
-
-  private collectionStorageKey(): string {
-    return `scholicCollection:${this.getCurrentPageUrl()}`;
   }
 
   private getCurrentPageUrl(): string {
@@ -1301,54 +1289,6 @@ export class Sidebar {
         word-break: break-all;
       }
 
-      /* Annotation form */
-      .annotation-form {
-        padding: 16px 20px;
-        border-bottom: 1px solid rgba(255,255,255,0.06);
-      }
-
-      .form-label {
-        font-size: 11px;
-        text-transform: uppercase;
-        color: #666;
-        margin-bottom: 8px;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-      }
-
-      .quote-preview {
-        background: rgba(110,183,129,0.08);
-        border: 1px solid rgba(110,183,129,0.18);
-        padding: 10px 14px;
-        font-size: 13px;
-        color: #ccc;
-        line-height: 1.5;
-        margin-bottom: 12px;
-        border-radius: 6px;
-        max-height: 100px;
-        overflow-y: auto;
-      }
-
-      .note-input {
-        width: 100%;
-        min-height: 80px;
-        background: #1a1a1a;
-        border: 1px solid rgba(255,255,255,0.1);
-        border-radius: 8px;
-        padding: 10px 14px;
-        color: #e0e0e0;
-        font-size: 13px;
-        font-family: inherit;
-        resize: vertical;
-        margin-bottom: 12px;
-        box-sizing: border-box;
-      }
-      .note-input:focus {
-        outline: none;
-        border-color: #6EB781;
-      }
-      .note-input::placeholder { color: #555; }
-
       .preview-image-select, .collection-select {
         width: 100%;
         background: #1a1a1a;
@@ -1455,104 +1395,6 @@ export class Sidebar {
         font-size: 12px;
         line-height: 1.4;
       }
-
-      /* Color swatches */
-      .color-swatches {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 14px;
-      }
-      .color-swatch {
-        width: 22px;
-        height: 22px;
-        border-radius: 50%;
-        border: 2px solid transparent;
-        cursor: pointer;
-        padding: 0;
-        transition: transform 0.15s, border-color 0.15s;
-        flex-shrink: 0;
-      }
-      .color-swatch:hover { transform: scale(1.18); }
-      .color-swatch.active {
-        border-color: rgba(255,255,255,0.8);
-        transform: scale(1.12);
-      }
-
-      /* Privacy toggle */
-      .privacy-toggle {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 14px;
-        padding: 8px 12px;
-        background: rgba(255,255,255,0.03);
-        border-radius: 8px;
-      }
-      .privacy-toggle-label {
-        font-size: 12px;
-        color: #999;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .privacy-toggle-label svg {
-        opacity: 0.7;
-      }
-      .toggle-switch {
-        position: relative;
-        width: 36px;
-        height: 20px;
-        background: rgba(110,183,129,0.3);
-        border-radius: 10px;
-        cursor: pointer;
-        transition: background 0.2s;
-        flex-shrink: 0;
-      }
-      .toggle-switch.private {
-        background: rgba(232,197,71,0.3);
-      }
-      .toggle-knob {
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 16px;
-        height: 16px;
-        background: #6EB781;
-        border-radius: 50%;
-        transition: all 0.2s;
-      }
-      .toggle-switch.private .toggle-knob {
-        left: 18px;
-        background: #e8c547;
-      }
-
-      .form-actions {
-        display: flex;
-        gap: 8px;
-        justify-content: flex-end;
-      }
-
-      .btn {
-        padding: 6px 16px;
-        border-radius: 6px;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        border: none;
-        font-family: inherit;
-        transition: all 0.15s;
-      }
-      .btn-primary {
-        background: #6EB781;
-        color: #fff;
-      }
-      .btn-primary:hover { background: #5da870; }
-      .btn-secondary {
-        background: transparent;
-        color: #999;
-        border: 1px solid rgba(255,255,255,0.1);
-      }
-      .btn-secondary:hover { background: rgba(255,255,255,0.04); }
 
       /* Annotation list */
       .annotation-list {
@@ -1962,44 +1804,6 @@ export class Sidebar {
     `;
   }
 
-  /**
-   * Open the sidebar with an annotation form pre-filled with the selected quote.
-   */
-  openWithQuote(quoteText: string, selectors: Selector[]): void {
-    if (!this.isAuthenticated) {
-      this.open();
-      // Show login prompt instead of form
-      const formContainer = this.panel.querySelector('.sidebar-form-container');
-      if (formContainer) {
-        formContainer.innerHTML = `
-          <div style="padding: 20px; background: rgba(110,183,129,0.1); border-radius: 8px; margin: 16px 20px; border: 1px solid rgba(110,183,129,0.2);">
-            <div style="font-weight: 700; color: #fff; margin-bottom: 8px;">Want to save this?</div>
-            <div style="font-size: 12px; color: #888; margin-bottom: 12px;">Sign in to save your highlights and join the conversation.</div>
-            <button class="btn btn-primary login-btn-inline" style="width: 100%;">Sign in to Scholic</button>
-          </div>
-        `;
-        formContainer.querySelector('.login-btn-inline')?.addEventListener('click', () => {
-          const extId = chrome.runtime.id;
-          const loginUrl = `${CONFIG.WEB_URL}/auth/extension-login?extId=${extId}`;
-          window.open(loginUrl, '_blank');
-        });
-      }
-      return;
-    }
-    this.pendingQuoteText = quoteText;
-    this.pendingSelectors = selectors;
-    this.open();
-    this.renderForm();
-  }
-
-  /**
-   * Open the sidebar with an image annotation form.
-   */
-  openWithImage(imageData: string): void {
-    this.open();
-    this.renderForm('image', imageData);
-  }
-
   /** Open the sidebar (without a pending annotation) */
   open(): void {
     this.isOpen = true;
@@ -2033,177 +1837,11 @@ export class Sidebar {
     this.panel.classList.remove('open');
     this.panel.classList.remove('peek');
     this.applyBodyShift('0');
-    this.pendingQuoteText = '';
-    this.pendingSelectors = [];
   }
 
   /** Toggle sidebar open/close */
   toggle(): void {
     this.isOpen ? this.close() : this.open();
-  }
-
-  /**
-   * Render the annotation creation form inside the sidebar.
-   * Shows the quoted text (for text) or image preview (for image), textarea, and a public/private toggle.
-   */
-  private renderForm(type: 'text' | 'image' = 'text', imageData: string = ''): void {
-    const container = this.panel.querySelector('.sidebar-form-container');
-    if (!container) return;
-    container.innerHTML = '';
-
-    let isPrivate = false;
-    let selectedColor = HIGHLIGHT_COLORS[0].hex;
-    let selectedCollectionId = 0;
-
-    const form = document.createElement('div');
-    form.className = 'annotation-form';
-    
-    let previewHtml = '';
-    if (type === 'text') {
-      previewHtml = `
-        <div class="form-label">Selected Text</div>
-        <div class="quote-preview">${this.escapeHtml(this.pendingQuoteText)}</div>
-      `;
-    } else {
-      previewHtml = `
-        <div class="form-label">Screenshot Preview</div>
-        <div class="image-annotation-preview" style="margin-bottom: 12px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1);">
-          <img src="${imageData}" style="width: 100%; display: block;" />
-        </div>
-      `;
-    }
-
-    const swatchesHtml = `
-      <div class="form-label">Highlight Color</div>
-      <div class="color-swatches">
-        ${HIGHLIGHT_COLORS.map((c, i) => `
-          <button class="color-swatch${i === 0 ? ' active' : ''}" data-color="${c.hex}" style="background:${c.hex}" title="${c.name}"></button>
-        `).join('')}
-      </div>
-    `;
-
-    form.innerHTML = `
-      ${previewHtml}
-      <div class="form-label">Your Note</div>
-      <textarea class="note-input" placeholder="Add your thoughts..." maxlength="5000"></textarea>
-      ${type === 'text' ? swatchesHtml : ''}
-      ${this.isAuthenticated ? `
-        <div class="form-label">Collection</div>
-        <select class="collection-select">
-          <option value="0">No collection</option>
-          ${this.collections.map(collection => `
-            <option value="${collection.id}">${this.escapeHtml(collection.title)}${collection.isPrivate ? ' (private)' : ''}</option>
-          `).join('')}
-        </select>
-      ` : ''}
-      <div class="privacy-toggle">
-        <div class="toggle-switch" id="privacy-switch">
-          <div class="toggle-knob"></div>
-        </div>
-        <div class="privacy-toggle-label" id="privacy-label">
-          ${ICONS.globe}
-          <span>Public</span>
-        </div>
-      </div>
-      <div class="form-actions">
-        <button class="btn btn-secondary cancel-btn">Cancel</button>
-        <button class="btn btn-primary save-btn">Save</button>
-      </div>
-    `;
-
-    // Insert form into container
-    container.appendChild(form);
-
-    // Focus the textarea
-    const textarea = form.querySelector('.note-input') as HTMLTextAreaElement;
-    setTimeout(() => textarea?.focus(), 100);
-
-    // Auto-grow: expand vertically as the user types
-    if (textarea) {
-      textarea.style.resize = 'none';
-      textarea.style.overflow = 'hidden';
-      const autoGrow = () => {
-        textarea.style.height = 'auto';
-        textarea.style.height = `${textarea.scrollHeight}px`;
-      };
-      textarea.addEventListener('input', autoGrow);
-      this.attachMentionAutocomplete(textarea);
-    }
-
-    // Privacy toggle
-    const toggle = form.querySelector('#privacy-switch') as HTMLElement;
-    const label = form.querySelector('#privacy-label') as HTMLElement;
-    toggle?.addEventListener('click', () => {
-      isPrivate = !isPrivate;
-      toggle.classList.toggle('private', isPrivate);
-      label.innerHTML = isPrivate
-        ? `${ICONS.lock}<span>Private</span>`
-        : `${ICONS.globe}<span>Public</span>`;
-    });
-
-    // Color swatch selection
-    form.querySelectorAll('.color-swatch').forEach(btn => {
-      btn.addEventListener('click', () => {
-        form.querySelectorAll('.color-swatch').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedColor = (btn as HTMLElement).dataset.color || HIGHLIGHT_COLORS[0].hex;
-      });
-    });
-
-    const collectionSelect = form.querySelector('.collection-select') as HTMLSelectElement | null;
-    if (collectionSelect) {
-      chrome.storage.session.get(this.collectionStorageKey()).then((result) => {
-        const stored = Number(result[this.collectionStorageKey()] || 0);
-        if (stored && Array.from(collectionSelect.options).some(option => Number(option.value) === stored)) {
-          selectedCollectionId = stored;
-          collectionSelect.value = String(stored);
-        }
-      }).catch(() => {});
-      collectionSelect.addEventListener('change', () => {
-        selectedCollectionId = Number(collectionSelect.value || 0);
-        chrome.storage.session.set({ [this.collectionStorageKey()]: selectedCollectionId }).catch(() => {});
-      });
-    }
-
-    const discard = () => {
-      form.remove();
-      this.pendingQuoteText = '';
-      this.pendingSelectors = [];
-      this.callbacks.onDiscard?.();
-    };
-
-    // Cancel button
-    form.querySelector('.cancel-btn')?.addEventListener('click', discard);
-
-    // Esc inside the form discards. Stop propagation so the document-level
-    // Esc handler in content.ts doesn't double-fire.
-    textarea?.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        discard();
-      }
-    });
-
-    // Save button
-    form.querySelector('.save-btn')?.addEventListener('click', () => {
-      const note = textarea?.value || '';
-      this.callbacks.onSave({
-        url: canonicalAnnotationUrl(window.location.href),
-        quoteText: type === 'text' ? this.pendingQuoteText : 'Screenshot',
-        text: note,
-        selectors: type === 'text' ? this.pendingSelectors : [],
-        isPrivate,
-        type: type,
-        image: type === 'image' ? imageData : undefined,
-        highlightColor: selectedColor,
-        linkPreviewImageMode: 'default',
-        collectionId: selectedCollectionId || undefined,
-      } as any);
-      form.remove();
-      this.pendingQuoteText = '';
-      this.pendingSelectors = [];
-    });
   }
 
   private renderAnnotationDeleteConfirm(): void {
@@ -2268,6 +1906,10 @@ export class Sidebar {
     try {
       this.lastAnnotations = annotations;
 
+      // Annotation saves update the cache without replacing an active chat.
+      // Replacing its DOM loses the draft, focus, and any in-flight response.
+      if (this.activeTab === 'chat' && this.panel.querySelector('.chat-root')) return;
+
       // Ensure header/tabs are rendered
       this.renderHeader();
 
@@ -2276,10 +1918,6 @@ export class Sidebar {
       listContainer.innerHTML = '';
 
       if (this.activeTab === 'chat') {
-        const formContainer = this.panel.querySelector('.sidebar-form-container') as HTMLElement | null;
-        const imagePreviewContainer = this.panel.querySelector('.sidebar-image-preview-container') as HTMLElement | null;
-        if (formContainer) formContainer.innerHTML = '';
-        if (imagePreviewContainer) imagePreviewContainer.style.display = 'none';
         this.chatPanel.render(listContainer);
         return;
       }
